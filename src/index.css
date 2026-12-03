@@ -1,0 +1,90 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Palette: #101820 ink · #354B60 slate · #7394AC steel · #B8D0DE mist · #F0F5F7 frost */
+:root {
+  --bg: 240 245 247;
+  --surface: 255 255 255;
+  --line: 16 24 32;
+  --fg: 16 24 32;
+  --muted: 84 106 126;
+  --accent: 53 75 96;
+  --glow: 184 208 222;
+  --line-a: 0.08;
+  color-scheme: light;
+}
+.dark {
+  --bg: 16 24 32;
+  --surface: 30 42 54;
+  --line: 184 208 222;
+  --fg: 240 245 247;
+  --muted: 128 156 178;
+  --accent: 184 208 222;
+  --glow: 53 75 96;
+  --line-a: 0.12;
+  color-scheme: dark;
+}
+
+html, body, #root { height: 100%; }
+body {
+  @apply bg-bg text-fg font-sans antialiased;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
+  font-feature-settings: 'tnum' 1;
+}
+
+/* the single ambient glow, echoing the brand poster */
+.ambient {
+  position: fixed; inset: 0; pointer-events: none; z-index: 0;
+  background:
+    radial-gradient(70% 45% at 0% 0%, rgb(var(--glow) / 0.55), transparent 70%),
+    radial-gradient(60% 40% at 100% 100%, rgb(var(--glow) / 0.18), transparent 70%);
+}
+
+@layer components {
+  .hairline { border-color: rgb(var(--line) / var(--line-a)); }
+  .glass {
+    background: rgb(var(--surface) / 0.55);
+    border: 1px solid rgb(var(--line) / var(--line-a));
+    backdrop-filter: blur(18px) saturate(140%);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+  }
+  .panel { @apply rounded-3xl glass; }
+  .pill { @apply rounded-pill glass inline-flex items-center gap-2; }
+  .eyebrow { @apply text-[11px] uppercase tracking-[0.14em] text-muted font-medium; }
+  .h-display { @apply font-light tracking-tightest leading-none; }
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-pill px-5 h-12 text-[15px] font-medium transition active:scale-[0.97] select-none; }
+  .btn-primary { @apply btn bg-fg text-bg; }
+  .btn-ghost { @apply btn glass; }
+  .btn-danger { @apply btn bg-[#B5524A] text-white; }
+  .icon-btn { @apply inline-flex items-center justify-center w-11 h-11 rounded-full transition active:scale-90; }
+  .field {
+    @apply w-full rounded-2xl bg-transparent px-4 py-3.5 text-[16px] outline-none placeholder:text-muted/70;
+    background: rgb(var(--surface) / 0.6);
+    border: 1px solid rgb(var(--line) / var(--line-a));
+  }
+  .field:focus { border-color: rgb(var(--accent) / 0.6); }
+  .chip { @apply inline-flex items-center gap-1.5 rounded-pill px-3.5 h-9 text-[13px] whitespace-nowrap transition active:scale-95; border: 1px solid rgb(var(--line) / var(--line-a)); }
+  .chip-on { @apply bg-fg text-bg border-transparent; }
+}
+
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { scrollbar-width: none; }
+.safe-top { padding-top: max(env(safe-area-inset-top), 16px); }
+.safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
+
+@keyframes sheet-in { from { transform: translateY(100%); } to { transform: translateY(0); } }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes pop { 0% { transform: scale(1); } 40% { transform: scale(1.18); } 100% { transform: scale(1); } }
+.anim-sheet { animation: sheet-in 0.32s cubic-bezier(0.2, 0.9, 0.3, 1); }
+.anim-fade { animation: fade-in 0.2s ease-out; }
+.anim-rise { animation: rise 0.35s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+.anim-pop { animation: pop 0.3s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+
+textarea { resize: none; }
+input[type='date'], input[type='time'] { -webkit-appearance: none; appearance: none; min-height: 52px; }
