@@ -26,7 +26,18 @@
   color-scheme: dark;
 }
 
-html, body, #root { height: 100%; }
+/*
+ * Layout shell. iOS 26 can report a viewport that is shorter than the screen in
+ * installed web apps, which pushes position:fixed bars upward and leaves a gap.
+ * So the app sizes itself to --app-h (set in main.tsx from the real screen size)
+ * and nothing is pinned with position:fixed. Bars sit in normal layout flow.
+ */
+:root {
+  --sat: env(safe-area-inset-top, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+}
+html, body { height: var(--app-h, 100%); overflow: hidden; }
+#root { position: absolute; top: 0; left: 0; width: 100%; height: var(--app-h, 100%); }
 body {
   @apply bg-bg text-fg font-sans antialiased;
   -webkit-tap-highlight-color: transparent;
@@ -36,7 +47,7 @@ body {
 
 /* the single ambient glow, echoing the brand poster */
 .ambient {
-  position: fixed; inset: 0; pointer-events: none; z-index: 0;
+  position: absolute; inset: 0; pointer-events: none; z-index: 0;
   background:
     radial-gradient(70% 45% at 0% 0%, rgb(var(--glow) / 0.55), transparent 70%),
     radial-gradient(60% 40% at 100% 100%, rgb(var(--glow) / 0.18), transparent 70%);
@@ -71,8 +82,15 @@ body {
 
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { scrollbar-width: none; }
-.safe-top { padding-top: max(env(safe-area-inset-top), 16px); }
-.safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
+.safe-top { padding-top: max(var(--sat), 16px); }
+.safe-bottom { padding-bottom: var(--sab); }
+/* keeps scrolled content from showing behind the clock and Dynamic Island */
+.status-scrim {
+  position: absolute; top: 0; left: 0; right: 0; height: var(--sat); z-index: 30; pointer-events: none;
+  background: linear-gradient(rgb(var(--bg)) 70%, rgb(var(--bg) / 0));
+}
+@keyframes breathe { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+.anim-breathe { animation: breathe 1.6s ease-in-out infinite; }
 
 @keyframes sheet-in { from { transform: translateY(100%); } to { transform: translateY(0); } }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }

@@ -7,7 +7,7 @@ import { GoalRow, sortOccurrences } from './GoalRow';
 import { ReflectionCard } from '../screens/Reflections';
 import { useCategoryMap, useToday } from '../lib/hooks';
 import { addDays, longDate } from '../lib/dates';
-import { dayStat } from '../lib/stats';
+import { dayStat, fmtMinutes } from '../lib/stats';
 import { useApp } from './AppContext';
 
 export function DaySheet({ date, onClose, onChange }: { date: string | null; onClose: () => void; onChange: (d: string) => void }) {
@@ -19,6 +19,7 @@ export function DaySheet({ date, onClose, onChange }: { date: string | null; onC
   if (!date) return null;
   const s = dayStat(date, occ, today);
   const done = occ.filter((o) => o.status === 'done');
+  const partial = occ.filter((o) => o.status === 'partial');
   const skipped = occ.filter((o) => o.status === 'skipped');
   const missed = occ.filter((o) => o.status === 'planned' && date < today);
   const open = occ.filter((o) => o.status === 'planned' && date >= today);
@@ -47,7 +48,9 @@ export function DaySheet({ date, onClose, onChange }: { date: string | null; onC
         <div className="panel p-3.5"><div className="eyebrow">Done</div><div className="text-[26px] h-display mt-1.5">{s.done}</div></div>
       </div>
       {occ.length === 0 && <div className="text-[14px] text-muted mt-6 px-1">No goals were planned for this day.</div>}
+      {s.minutes > 0 && <div className="text-[13px] text-muted mt-3 px-1">{fmtMinutes(s.minutes)} logged{s.plannedMinutes ? ` of ${fmtMinutes(s.plannedMinutes)} planned` : ''}</div>}
       {group('Completed', done)}
+      {group('Partially done', partial)}
       {group(date >= today ? 'Open' : 'Missed', date >= today ? open : missed)}
       {group('Skipped', skipped)}
       {learning.length > 0 && <><SectionTitle>Learning</SectionTitle><div className="space-y-2">{learning.map((r) => <ReflectionCard key={r.id} r={r} />)}</div></>}

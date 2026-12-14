@@ -11,7 +11,7 @@ import {
   addDays, addMonths, diffDays, periodLabel, periodRange, previousRange, relativeDay, type PeriodKind,
 } from '../lib/dates';
 import {
-  PACE_LABEL, PERIOD_PACE_RULE, byCategory, dayStats, goalConsistency, keywords, periodPace, streaks, summarize, tagCounts, trend,
+  PACE_LABEL, PERIOD_PACE_RULE, byCategory, fmtMinutes, dayStats, goalConsistency, keywords, periodPace, streaks, summarize, tagCounts, trend,
 } from '../lib/stats';
 import { TYPE_LABEL, answersByRole } from '../lib/reflectionPrompts';
 import { ReflectionCard } from './Reflections';
@@ -92,7 +92,7 @@ export function Insights() {
           <div>
             <div className="eyebrow">Completion</div>
             <div className="text-[52px] h-display mt-2">{sum.rate ?? '–'}{sum.rate !== null && <span className="text-[20px] text-muted">%</span>}</div>
-            <div className="text-[13px] text-muted mt-2">{sum.done} of {sum.planned} planned goals done{sum.skipped ? ` · ${sum.skipped} skipped` : ''}</div>
+            <div className="text-[13px] text-muted mt-2">{sum.done} of {sum.planned} planned goals done{sum.partial ? ` · ${sum.partial} partial` : ''}{sum.skipped ? ` · ${sum.skipped} skipped` : ''}</div>
           </div>
           <div className="flex flex-col items-end gap-2">
             <PacePill status={pace} small />
@@ -118,6 +118,13 @@ export function Insights() {
           <div className="grid grid-cols-2 gap-2.5 mt-2.5">
             <Stat label="Current streak" value={<>{st.current}<span className="text-[14px] text-muted ml-1">{st.current === 1 ? 'day' : 'days'}</span></>} sub={`Longest ${st.longest} · days at ${settings.paceTarget}%+`} />
             <Stat label="Previous period" value={prevSum.rate === null ? '–' : `${prevSum.rate}%`} sub={`${prevSum.done} of ${prevSum.planned} done`} />
+            {(sum.minutes > 0 || sum.plannedMinutes > 0) && (
+              <Stat label="Time logged" value={fmtMinutes(sum.minutes)}
+                sub={sum.plannedMinutes ? `of ${fmtMinutes(sum.plannedMinutes)} planned` : prevSum.minutes ? `${fmtMinutes(prevSum.minutes)} previous period` : undefined} />
+            )}
+            {sum.partial > 0 && (
+              <Stat label="Partially done" value={sum.partial} sub="Counted by share of planned time" />
+            )}
           </div>
 
           {series.length > 1 && (
@@ -312,7 +319,8 @@ function buildReviewText(
   achievements: Occurrence[], refs: Reflection[], cats: Map<string, { name: string }>,
 ) {
   const L: string[] = [`PACER REVIEW · ${label}`, ''];
-  L.push(`Completion: ${sum.rate ?? '–'}% (${sum.done}/${sum.planned})  ·  ${PACE_LABEL[pace]}`);
+  L.push(`Completion: ${sum.rate ?? '–'}% (${sum.done}/${sum.planned}${sum.partial ? `, ${sum.partial} partial` : ''})  ·  ${PACE_LABEL[pace]}`);
+  if (sum.minutes) L.push(`Time logged: ${fmtMinutes(sum.minutes)}${sum.plannedMinutes ? ` of ${fmtMinutes(sum.plannedMinutes)} planned` : ''}`);
   if (prev.rate !== null) L.push(`Previous period: ${prev.rate}%`);
   if (achievements.length) { L.push('', 'ACHIEVEMENTS'); achievements.forEach((o) => L.push(`- ${o.title} (${o.date})`)); }
   const take = refs.flatMap((r) => answersByRole(r.answers, r.type, 'takeaway'));

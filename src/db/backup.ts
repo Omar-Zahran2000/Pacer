@@ -1,5 +1,5 @@
 import { db, SCHEMA_VERSION, nowIso, type PacerDB } from './db';
-import type { Category, Goal, Occurrence, Reflection, Setting } from './types';
+import type { Category, Goal, Occurrence, Reflection, Session, Setting } from './types';
 import { updateSettings } from './actions';
 import { PROMPTS, TYPE_LABEL } from '../lib/reflectionPrompts';
 
@@ -15,14 +15,15 @@ export interface Backup {
     occurrences: Occurrence[];
     reflections: Reflection[];
     settings: Setting[];
+    sessions?: Session[]; // added in schema v2
   };
 }
 
 export async function exportBackup(d: PacerDB = db): Promise<Backup> {
-  const [categories, goals, occurrences, reflections, settings] = await Promise.all([
-    d.categories.toArray(), d.goals.toArray(), d.occurrences.toArray(), d.reflections.toArray(), d.settings.toArray(),
+  const [categories, goals, occurrences, reflections, settings, sessions] = await Promise.all([
+    d.categories.toArray(), d.goals.toArray(), d.occurrences.toArray(), d.reflections.toArray(), d.settings.toArray(), d.sessions.toArray(),
   ]);
-  return { app: BACKUP_APP_ID, schemaVersion: SCHEMA_VERSION, exportedAt: nowIso(), data: { categories, goals, occurrences, reflections, settings } };
+  return { app: BACKUP_APP_ID, schemaVersion: SCHEMA_VERSION, exportedAt: nowIso(), data: { categories, goals, occurrences, reflections, settings, sessions } };
 }
 
 export interface ValidationResult { ok: boolean; error?: string; backup?: Backup; counts?: Record<string, number> }
@@ -48,6 +49,8 @@ export function validateBackup(raw: unknown): ValidationResult {
     counts[t] = arr.length;
   }
   if (data.settings !== undefined && !Array.isArray(data.settings)) return { ok: false, error: 'Settings in the backup are malformed.' };
+  if (data.sessions !== undefined && (!Array.isArray(data.sessions) || !hasIds(data.sessions))) return { ok: false, error: 'Focus sessions in the backup are malformed.' };
+  counts.sessions = Array.isArray(data.sessions) ? data.sessions.length : 0;
   const occ = data.occurrences as Occurrence[];
   if (occ.some((o) => typeof o.goalId !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(String(o.date)))) {
     return { ok: false, error: 'Some goal history records are malformed.' };
@@ -77,10 +80,11 @@ function dedupeOccurrences(rows: Occurrence[]) {
  */
 export async function importBackup(b: Backup, mode: 'replace' | 'merge', d: PacerDB = db) {
   const data = b.data;
-  await d.transaction('rw', [d.categories, d.goals, d.occurrences, d.reflections, d.settings], async () => {
+  await d.transaction('rw', [d.categories, d.goals, d.occurrences, d.reflections, d.settings, d.sessions], async () => {
     if (mode === 'replace') {
-      await Promise.all([d.categories.clear(), d.goals.clear(), d.occurrences.clear(), d.reflections.clear(), d.settings.clear()]);
+      await Promise.all([d.categories.clear(), d.goals.clear(), d.occurrences.clear(), d.reflections.clear(), d.settings.clear(), d.sessions.clear()]);
     }
+    if (data.sessions?.length) await d.sessions.bulkPut(dedupe(data.sessions));
     await d.categories.bulkPut(dedupe(data.categories));
     await d.goals.bulkPut(dedupe(data.goals));
     let occ = dedupeOccurrences(data.occurrences);
@@ -101,8 +105,8 @@ export async function markBackedUp(d: PacerDB = db) {
 }
 
 export async function wipeAll(d: PacerDB = db) {
-  await d.transaction('rw', [d.categories, d.goals, d.occurrences, d.reflections, d.settings], async () => {
-    await Promise.all([d.categories.clear(), d.goals.clear(), d.occurrences.clear(), d.reflections.clear(), d.settings.clear()]);
+  await d.transaction('rw', [d.categories, d.goals, d.occurrences, d.reflections, d.settings, d.sessions], async () => {
+    await Promise.all([d.categories.clear(), d.goals.clear(), d.occurrences.clear(), d.reflections.clear(), d.settings.clear(), d.sessions.clear()]);
   });
 }
 

@@ -11,6 +11,7 @@ import { useCategoryMap, useToday } from '../lib/hooks';
 import { addDays, relativeDay, longDate } from '../lib/dates';
 import { describeRecurrence } from '../lib/recurrence';
 import { CatIcon } from '../lib/icons';
+import { credit, fmtMinutes } from '../lib/stats';
 
 export function Goals() {
   const app = useApp();
@@ -87,7 +88,7 @@ function Recurring() {
     for (const o of occ) {
       if (o.status === 'skipped') continue;
       const c = m.get(o.goalId) ?? { done: 0, planned: 0 };
-      c.planned++; if (o.status === 'done') c.done++;
+      c.planned++; c.done += credit(o);
       m.set(o.goalId, c);
     }
     return m;
@@ -117,11 +118,11 @@ function Recurring() {
                 </span>
                 <div className="flex-1 min-w-0">
                   <div className="text-[15px] truncate">{g.title}</div>
-                  <div className="text-[12px] text-muted">{g.recurrence && describeRecurrence(g.recurrence)}</div>
+                  <div className="text-[12px] text-muted">{g.recurrence && describeRecurrence(g.recurrence)}{g.plannedMinutes ? ` · ${fmtMinutes(g.plannedMinutes)}` : ''}</div>
                 </div>
                 <div className="text-right">
                   <div className="text-[18px] font-light">{pct === null ? '–' : `${pct}%`}</div>
-                  <div className="text-[11px] text-muted">{r ? `${r.done}/${r.planned}` : 'no days yet'}</div>
+                  <div className="text-[11px] text-muted">{r ? `${Math.round(r.done * 10) / 10}/${r.planned}` : 'no days yet'}</div>
                 </div>
               </div>
               {pct !== null && (

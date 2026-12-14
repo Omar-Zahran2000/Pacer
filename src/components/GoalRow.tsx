@@ -1,23 +1,36 @@
 import { useState } from 'react';
-import { Check, MessageSquareText, Repeat } from 'lucide-react';
+import { Check, MessageSquareText, Play, Repeat } from 'lucide-react';
 import type { Category, Occurrence } from '../db/types';
 import { toggleOccurrence } from '../db/actions';
 import { PriorityMark } from './ui';
+import { fmtMinutes } from '../lib/stats';
+import { fmtClock, useTimer } from '../lib/hooks';
 import { useApp } from './AppContext';
 
 export function GoalRow({ o, cat, reflections = 0, readOnly }: { o: Occurrence; cat?: Category; reflections?: number; readOnly?: boolean }) {
-  const { openGoalActions } = useApp();
+  const { openGoalActions, openLog, openFocus } = useApp();
+  const { timer, elapsedMs, running } = useTimer();
   const [pop, setPop] = useState(false);
   const done = o.status === 'done';
+  const partial = o.status === 'partial';
   const skipped = o.status === 'skipped';
   const color = cat?.color ?? '#7394AC';
+  const timing = timer?.occurrenceId === o.id;
+  const timed = !!(o.plannedMinutes || o.minutesSpent);
 
   const toggle = async (e: React.MouseEvent) => {
     e.stopPropagation();
     if (readOnly || skipped) return openGoalActions(o);
+    // Goals with time (or partial ones) ask how it went; plain goals tick instantly.
+    if (!done && (timed || partial || timing)) return openLog({ occurrenceId: o.id });
     if (!done) { setPop(true); setTimeout(() => setPop(false), 320); navigator.vibrate?.(8); }
     await toggleOccurrence(o.id);
   };
+  const timeText = timing
+    ? fmtClock(elapsedMs)
+    : o.minutesSpent && o.plannedMinutes ? `${fmtMinutes(o.minutesSpent)} / ${fmtMinutes(o.plannedMinutes)}`
+      : o.minutesSpent ? fmtMinutes(o.minutesSpent)
+        : o.plannedMinutes ? fmtMinutes(o.plannedMinutes) : null;
 
   return (
     <div
@@ -31,7 +44,9 @@ export function GoalRow({ o, cat, reflections = 0, readOnly }: { o: Occurrence; 
       >
         <span
           className="w-7 h-7 rounded-full flex items-center justify-center transition-all duration-300"
-          style={done ? { background: color } : { border: `1.5px solid ${color}` }}
+          style={done ? { background: color } : partial
+            ? { border: `1.5px solid ${color}`, background: `linear-gradient(90deg, ${color} 50%, transparent 50%)` }
+            : { border: `1.5px solid ${color}` }}
         >
           {done && <Check size={15} strokeWidth={3} className="text-white" />}
         </span>
@@ -42,10 +57,16 @@ export function GoalRow({ o, cat, reflections = 0, readOnly }: { o: Occurrence; 
           {cat && <span className="truncate">{cat.name}</span>}
           {o.recurring && <Repeat size={11} aria-label="Recurring" />}
           {skipped && <span>Skipped</span>}
+          {partial && <span>Partial</span>}
+          {timeText && <span className={`tabular-nums ${timing ? 'text-fg' : ''}`}>{timing && <span className={`inline-block w-1.5 h-1.5 rounded-full bg-steel mr-1 align-middle ${running ? 'anim-breathe' : ''}`} />}{timeText}</span>}
           {reflections > 0 && <span className="inline-flex items-center gap-0.5"><MessageSquareText size={11} />{reflections}</span>}
         </div>
       </div>
       <PriorityMark p={o.priority} />
+      {!readOnly && !done && !skipped && o.plannedMinutes && !timing && (
+        <button className="icon-btn w-9 h-9 -mr-1 glass text-fg/80" aria-label={`Start focus session for ${o.title}`}
+          onClick={(e) => { e.stopPropagation(); openFocus(o); }}><Play size={14} className="ml-0.5" /></button>
+      )}
     </div>
   );
 }

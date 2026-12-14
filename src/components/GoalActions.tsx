@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
-import { Archive, CalendarClock, Check, ChevronRight, Pencil, PenLine, Repeat, SkipForward, Undo2 } from 'lucide-react';
+import { Archive, CalendarClock, Check, ChevronRight, Clock, Pencil, PenLine, Play, Repeat, SkipForward, Undo2 } from 'lucide-react';
 import { Sheet, CategoryBadge, PriorityMark } from './ui';
 import { db } from '../db/db';
 import { occurrenceToBacklog, rescheduleOccurrence, skipOccurrence, toggleOccurrence, unskipOccurrence } from '../db/actions';
@@ -9,6 +9,8 @@ import { useCategoryMap } from '../lib/hooks';
 import { addDays, relativeDay, todayKey } from '../lib/dates';
 import { describeRecurrence } from '../lib/recurrence';
 import { TYPE_LABEL } from '../lib/reflectionPrompts';
+import { fmtMinutes } from '../lib/stats';
+import { useTimer } from '../lib/hooks';
 import { useApp } from './AppContext';
 
 export function GoalActions({ occ, onClose }: { occ: Occurrence | null; onClose: () => void }) {
@@ -16,7 +18,8 @@ export function GoalActions({ occ, onClose }: { occ: Occurrence | null; onClose:
   const goal = useLiveQuery(() => (occ ? db.goals.get(occ.goalId) : undefined), [occ?.goalId]);
   const refs = useLiveQuery(() => (occ ? db.reflections.where('goalId').equals(occ.goalId).reverse().sortBy('createdAt') : []), [occ?.goalId], []);
   const cats = useCategoryMap();
-  const { openGoalForm, openReflection, toast } = useApp();
+  const { openGoalForm, openReflection, toast, openFocus, openLog } = useApp();
+  const { timer } = useTimer();
   const [picking, setPicking] = useState(false);
   const o = live ?? occ;
   if (!o) return null;
@@ -54,14 +57,31 @@ export function GoalActions({ occ, onClose }: { occ: Occurrence | null; onClose:
           {o.status === 'skipped' && ' · skipped'}
           {o.date !== o.scheduledDate && ` · moved from ${relativeDay(o.scheduledDate).toLowerCase()}`}
         </div>
+        {(o.plannedMinutes || o.minutesSpent || o.status === 'partial') && (
+          <div className="text-[13px] text-muted mt-1 flex items-center gap-1.5">
+            <Clock size={13} />
+            {o.minutesSpent ? `${fmtMinutes(o.minutesSpent)} logged` : 'No time logged'}
+            {o.plannedMinutes ? ` of ${fmtMinutes(o.plannedMinutes)} planned` : ''}
+            {o.status === 'partial' && ' · partially done'}
+          </div>
+        )}
         {goal?.description && <p className="text-[14px] leading-relaxed mt-4 text-fg/80 whitespace-pre-wrap">{goal.description}</p>}
       </div>
 
       {!picking ? (
         <div className="mt-4 divide-y hairline">
+          {o.status !== 'skipped' && o.status !== 'done' && o.date <= todayKey() && (
+            <Row icon={<Play size={18} />}
+              label={timer?.occurrenceId === o.id ? 'Open focus session' : 'Start focus session'}
+              sub={timer && timer.occurrenceId !== o.id ? `Ends the session on “${timer.title}”` : o.plannedMinutes ? `Timer for ${fmtMinutes(o.plannedMinutes)}` : 'Time how long this takes'}
+              onClick={() => { openFocus(timer?.occurrenceId === o.id ? undefined : o); close(); }} />
+          )}
+          {o.status !== 'skipped' && (o.status === 'done'
+            ? <Row icon={<Undo2 size={18} />} label="Mark as not done" onClick={async () => { await toggleOccurrence(o.id); close(); }} />
+            : <Row icon={<Check size={18} />} label="Mark complete" onClick={async () => { await toggleOccurrence(o.id); close(); }} />)}
           {o.status !== 'skipped' && (
-            <Row icon={o.status === 'done' ? <Undo2 size={18} /> : <Check size={18} />} label={o.status === 'done' ? 'Mark as not done' : 'Mark complete'}
-              onClick={async () => { await toggleOccurrence(o.id); close(); }} />
+            <Row icon={<Clock size={18} />} label="Log time or partial progress" sub="Finished, partially done, minutes spent"
+              onClick={() => { openLog({ occurrenceId: o.id }); close(); }} />
           )}
           <Row icon={<PenLine size={18} />} label="Write a reflection" sub={refs.length ? `${refs.length} linked` : undefined}
             onClick={() => { openReflection({ goalId: o.goalId, categoryId: o.categoryId, type: 'project' }); close(); }} />

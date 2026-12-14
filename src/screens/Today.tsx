@@ -8,7 +8,7 @@ import { Ring, PacePill, SectionTitle, Empty } from '../components/ui';
 import { useApp } from '../components/AppContext';
 import { useCategoryMap, useNow, useSettings, useToday } from '../lib/hooks';
 import { dayName, fromKey, monthName, relativeDay } from '../lib/dates';
-import { intradayPace, paceExplain } from '../lib/stats';
+import { dayStat, fmtMinutes, intradayPace, paceExplain } from '../lib/stats';
 import { PROMPTS } from '../lib/reflectionPrompts';
 import type { Occurrence } from '../db/types';
 
@@ -31,10 +31,10 @@ export function Today() {
   }, [occ], new Map<string, number>());
 
   const list = useMemo(() => sortOccurrences(occ), [occ]);
-  const planned = occ.filter((o) => o.status !== 'skipped').length;
-  const done = occ.filter((o) => o.status === 'done').length;
-  const pct = planned ? Math.round((done / planned) * 100) : 0;
-  const pace = intradayPace(done, planned, now, settings.dayStartHour, settings.dayEndHour);
+  const st = dayStat(today, occ, today);
+  const { planned, done, partial } = st;
+  const pct = st.rate ?? 0;
+  const pace = intradayPace(st.score, planned, now, settings.dayStartHour, settings.dayEndHour);
   const d = fromKey(today);
   const dayFrac = Math.min(1, Math.max(0, (now.getHours() + now.getMinutes() / 60 - settings.dayStartHour) / (settings.dayEndHour - settings.dayStartHour)));
 
@@ -52,7 +52,8 @@ export function Today() {
       <section className="mt-7 flex flex-col items-center anim-rise">
         <Ring value={pct} size={196} stroke={9}>
           <div className="text-[54px] h-display">{pct}<span className="text-[22px] text-muted align-top ml-0.5">%</span></div>
-          <div className="text-[13px] text-muted mt-2">{done} of {planned} {planned === 1 ? 'goal' : 'goals'}</div>
+          <div className="text-[13px] text-muted mt-2">{done} of {planned} {planned === 1 ? 'goal' : 'goals'}{partial ? ` · ${partial} partial` : ''}</div>
+          {st.minutes > 0 && <div className="text-[12px] text-muted mt-1">{fmtMinutes(st.minutes)} focused</div>}
         </Ring>
         <div className="mt-5"><PacePill status={pace.status} /></div>
 
@@ -65,7 +66,7 @@ export function Today() {
             </div>
             <div className="flex justify-between text-[11px] text-muted mt-2">
               <span>Your progress</span>
-              <span>{paceExplain(pace.status, done, pace.expected)}</span>
+              <span>{paceExplain(pace.status, st.score, pace.expected)}</span>
             </div>
           </div>
         )}

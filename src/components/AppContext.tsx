@@ -17,6 +17,10 @@ export interface AppApi {
   openSettings: () => void;
   openTopic: (t: { tag?: string; categoryId?: string; query?: string }) => void;
   toast: (msg: string, undo?: () => void) => void;
+  /** Ask how a goal went (finished / partial / time). */
+  openLog: (o: { occurrenceId: string; addedMinutes?: number }) => void;
+  /** Start (or reopen) a focus session. With an occurrence, starts timing it. */
+  openFocus: (o?: Occurrence) => void;
   ask: (o: { title: string; body?: string; confirm?: string; danger?: boolean }) => Promise<boolean>;
 }
 

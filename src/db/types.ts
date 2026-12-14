@@ -38,13 +38,14 @@ export interface Goal {
   priority: Priority;
   date?: DateKey;            // one-time goals
   recurrence?: Recurrence;   // recurring goals
+  plannedMinutes?: number;   // optional time the goal should take (e.g. 50, 90)
   archived?: boolean;        // recurring goal stopped / deleted (history kept)
   syncedThrough?: DateKey;   // recurring: occurrences generated up to this date
   createdAt: string;
   updatedAt: string;
 }
 
-export type OccurrenceStatus = 'planned' | 'done' | 'skipped';
+export type OccurrenceStatus = 'planned' | 'done' | 'partial' | 'skipped';
 
 // One scheduled instance of a goal on a day. Holds a snapshot of the goal's
 // title/category/priority so history stays accurate after edits or deletion.
@@ -58,9 +59,34 @@ export interface Occurrence {
   title: string;
   categoryId?: string;
   priority: Priority;
+  plannedMinutes?: number; // snapshot of the goal's planned time
+  minutesSpent?: number;   // time logged on this day (timer + manual)
   recurring: boolean;
   createdAt: string;
   updatedAt: string;
+}
+
+/** One focus-timer session (a run of work, possibly with pauses) on an occurrence. */
+export interface Session {
+  id: string;
+  occurrenceId: string;
+  goalId: string;
+  date: DateKey;
+  title: string;        // snapshot
+  startedAt: string;
+  endedAt: string;
+  seconds: number;      // focused time, pauses excluded
+}
+
+/** The running focus timer, persisted so it survives closing the app. */
+export interface ActiveTimer {
+  occurrenceId: string;
+  goalId: string;
+  title: string;
+  plannedMinutes?: number;
+  startedAt: string;          // when the session began
+  runningSince?: string;      // set while running; undefined while paused
+  accumulatedMs: number;      // time banked before the current run
 }
 
 export type ReflectionType = 'learning' | 'project' | 'personal' | 'daily' | 'general';

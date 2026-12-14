@@ -13,7 +13,10 @@ import { Reflections } from './screens/Reflections';
 import { Insights } from './screens/Insights';
 import { History } from './screens/History';
 import { SettingsSheet } from './screens/Settings';
-import { useSettings, useToday } from './lib/hooks';
+import { LogSheet, type LogOpts } from './components/LogSheet';
+import { FocusScreen, TimerPill } from './components/Focus';
+import { startTimer, timerElapsedMs } from './db/actions';
+import { useSettings, useTimer, useToday } from './lib/hooks';
 import { reconcileAll } from './db/actions';
 import { collectDueReminders, showSystemNotification, type DueReminder } from './lib/reminders';
 import type { Occurrence } from './db/types';
@@ -41,6 +44,26 @@ export default function App({ updateAvailable, onUpdate }: { updateAvailable?: b
   const [dialog, setDialog] = useState<{ title: string; body?: string; confirm?: string; danger?: boolean; resolve: (v: boolean) => void } | null>(null);
   const [reminders, setReminders] = useState<DueReminder[]>([]);
   const [offline, setOffline] = useState(!navigator.onLine);
+  const [logFor, setLogFor] = useState<LogOpts | null>(null);
+  const [focusOpen, setFocusOpen] = useState(false);
+  const { timer, elapsedMs } = useTimer();
+  const announced = useRef<string | null>(null);
+
+  // Let you know once when a session reaches its planned time (while the app is open).
+  useEffect(() => {
+    if (!timer?.plannedMinutes || !timer.runningSince) return;
+    if (announced.current === timer.startedAt) return;
+    if (elapsedMs >= timer.plannedMinutes * 60000) {
+      announced.current = timer.startedAt;
+      navigator.vibrate?.([120, 80, 120]);
+      setToast({ msg: `Planned time reached: ${timer.title}`, id: Date.now() });
+    }
+  }, [timer, elapsedMs]);
+  // A session that was already past its plan when the app opened shouldn't buzz.
+  useEffect(() => {
+    if (timer?.plannedMinutes && timerElapsedMs(timer) >= timer.plannedMinutes * 60000) announced.current = timer.startedAt;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [timer?.startedAt]);
   const scroller = useRef<HTMLDivElement>(null);
 
   // Theme
@@ -99,6 +122,8 @@ export default function App({ updateAvailable, onUpdate }: { updateAvailable?: b
     openSettings: () => setSettingsOpen(true),
     openTopic: (t) => setTopic(t),
     toast,
+    openLog: (o) => setLogFor(o),
+    openFocus: async (o) => { if (o) await startTimer(o.id); setFocusOpen(true); },
     ask: (o) => new Promise<boolean>((resolve) => setDialog({ ...o, resolve })),
   }), [tab, goalsSegment, toast]);
 
@@ -112,7 +137,9 @@ export default function App({ updateAvailable, onUpdate }: { updateAvailable?: b
 
   return (
     <AppCtx.Provider value={api}>
+      <div className="relative h-full w-full overflow-hidden">
       <div className="ambient" />
+      <div className="status-scrim" />
       <div className="relative z-10 mx-auto max-w-lg h-full flex flex-col">
         {offline && <div className="safe-top text-center text-[11px] text-muted pb-1">Offline · everything still works</div>}
         <main ref={scroller} className={`flex-1 overflow-y-auto no-scrollbar ${offline ? '' : 'safe-top'}`}>
@@ -131,7 +158,7 @@ export default function App({ updateAvailable, onUpdate }: { updateAvailable?: b
               <button className="panel w-full px-4 py-3 text-[14px] text-left" onClick={onUpdate}>A new version of Pacer is ready. <span className="underline underline-offset-4">Update now</span></button>
             </div>
           )}
-          <div key={tab} className="anim-fade pb-28">
+          <div key={tab} className="anim-fade pb-6">
             {tab === 'today' && <Today />}
             {tab === 'goals' && <Goals />}
             {tab === 'reflections' && <Reflections />}
@@ -140,8 +167,10 @@ export default function App({ updateAvailable, onUpdate }: { updateAvailable?: b
           </div>
         </main>
 
-        <nav className="fixed bottom-0 inset-x-0 z-40 safe-bottom" aria-label="Main">
-          <div className="mx-auto max-w-lg px-4 pb-2">
+        {/* in normal layout flow, not position:fixed, so iOS viewport bugs can't move it */}
+        <nav className="relative z-40 shrink-0" aria-label="Main" style={{ paddingBottom: 'max(calc(var(--sab) - 14px), 8px)' }}>
+          {!focusOpen && <TimerPill onOpen={() => setFocusOpen(true)} />}
+          <div className="px-4">
             <div className="glass rounded-[28px] h-[68px] flex items-stretch px-1.5 shadow-[0_10px_40px_-10px_rgb(16_24_32/0.35)]">
               {TABS.map((t) => {
                 const on = tab === t.id;
@@ -165,6 +194,8 @@ export default function App({ updateAvailable, onUpdate }: { updateAvailable?: b
       <TopicSheet topic={topic} onClose={() => setTopic(null)} />
       <SettingsSheet open={settingsOpen} onClose={() => setSettingsOpen(false)} />
       <ReflectionEditor open={!!reflection} opts={reflection ?? {}} onClose={() => setReflection(null)} />
+      <FocusScreen open={focusOpen} onClose={() => setFocusOpen(false)} />
+      <LogSheet opts={logFor} onClose={() => setLogFor(null)} />
 
       <Sheet open={!!dialog} onClose={() => closeDialog(false)}>
         {dialog && (
@@ -180,8 +211,8 @@ export default function App({ updateAvailable, onUpdate }: { updateAvailable?: b
       </Sheet>
 
       {toastState && (
-        <div key={toastState.id} className="fixed z-[60] left-1/2 -translate-x-1/2 bottom-[calc(env(safe-area-inset-bottom)+92px)] anim-rise">
-          <div className="rounded-pill bg-fg text-bg text-[14px] pl-5 pr-2 h-11 flex items-center gap-3 shadow-xl whitespace-nowrap">
+        <div key={toastState.id} className="absolute z-[60] inset-x-0 flex justify-center px-4 pointer-events-none" style={{ bottom: `calc(var(--sab) + ${timer ? 140 : 90}px)` }}>
+          <div className="anim-rise pointer-events-auto rounded-pill bg-fg text-bg text-[14px] pl-5 pr-2 h-11 flex items-center gap-3 shadow-xl whitespace-nowrap max-w-full">
             {toastState.msg}
             {toastState.undo ? (
               <button className="h-8 px-3 rounded-pill bg-bg/15 font-medium" onClick={() => { toastState.undo!(); setToast(null); }}>Undo</button>
@@ -189,6 +220,7 @@ export default function App({ updateAvailable, onUpdate }: { updateAvailable?: b
           </div>
         </div>
       )}
+      </div>
     </AppCtx.Provider>
   );
 }

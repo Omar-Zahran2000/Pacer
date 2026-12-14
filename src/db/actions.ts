@@ -2,7 +2,7 @@
 // history protection) live in one place.
 import { db, nowIso, uid, type PacerDB } from './db';
 import { DEFAULT_CATEGORIES } from './defaults';
-import type { Category, DateKey, Goal, Occurrence, Priority, Recurrence, Reflection, Settings } from './types';
+import type { ActiveTimer, Category, DateKey, Goal, Occurrence, Priority, Recurrence, Reflection, Settings } from './types';
 import { DEFAULT_SETTINGS } from './types';
 import { addDays, diffDays, todayKey } from '../lib/dates';
 import { occursOn } from '../lib/recurrence';
@@ -58,10 +58,11 @@ export interface GoalInput {
   kind: Goal['kind'];
   date?: DateKey;
   recurrence?: Recurrence;
+  plannedMinutes?: number | null; // null clears it
 }
 
 function snapshot(g: Goal) {
-  return { title: g.title, categoryId: g.categoryId, priority: g.priority };
+  return { title: g.title, categoryId: g.categoryId, priority: g.priority, plannedMinutes: g.plannedMinutes };
 }
 
 function makeOccurrence(g: Goal, date: DateKey): Occurrence {
@@ -77,6 +78,7 @@ export async function createGoal(input: GoalInput, d: PacerDB = db): Promise<Goa
   const g: Goal = {
     id: uid(), kind: input.kind, title: input.title.trim(), description: input.description?.trim() || undefined,
     categoryId: input.categoryId, priority: input.priority ?? 'none',
+    plannedMinutes: input.plannedMinutes || undefined,
     date: input.kind === 'one-time' ? input.date ?? todayKey() : undefined,
     recurrence: input.kind === 'recurring' ? input.recurrence : undefined,
     createdAt: t, updatedAt: t,
@@ -102,6 +104,7 @@ export async function updateGoal(id: string, patch: Partial<GoalInput>, d: Pacer
     description: patch.description !== undefined ? patch.description.trim() || undefined : g.description,
     categoryId: patch.categoryId !== undefined ? patch.categoryId || undefined : g.categoryId,
     priority: patch.priority ?? g.priority,
+    plannedMinutes: patch.plannedMinutes === undefined ? g.plannedMinutes : patch.plannedMinutes || undefined,
     updatedAt: nowIso(),
   };
   const ruleChanged = g.kind === 'recurring' && patch.recurrence &&
@@ -140,7 +143,7 @@ export async function deleteGoal(id: string, d: PacerDB = db, today = todayKey()
   if (!g) return;
   await d.transaction('rw', d.goals, d.occurrences, async () => {
     const occs = await d.occurrences.where('goalId').equals(id).toArray();
-    const toDelete = occs.filter((o) => o.status !== 'done' && o.date >= today).map((o) => o.id);
+    const toDelete = occs.filter((o) => (o.status === 'planned' || o.status === 'skipped') && o.date >= today).map((o) => o.id);
     await d.occurrences.bulkDelete(toDelete);
     const hasHistory = occs.some((o) => !toDelete.includes(o.id));
     if (hasHistory) await d.goals.update(id, { archived: true, updatedAt: nowIso() });
@@ -182,12 +185,25 @@ export async function reconcileAll(through = todayKey(), d: PacerDB = db) {
 }
 
 // ---------- occurrence actions ----------
+/**
+ * Record how a goal went: finished, partially done, or back to not done, with the
+ * total minutes spent that day. Used by the log sheet and after a focus session.
+ */
+export async function logOccurrence(id: string, status: 'done' | 'partial' | 'planned', minutesSpent?: number, d: PacerDB = db) {
+  await d.occurrences.update(id, {
+    status,
+    completedAt: status === 'planned' ? undefined : nowIso(),
+    minutesSpent: minutesSpent && minutesSpent > 0 ? Math.round(minutesSpent) : undefined,
+    updatedAt: nowIso(),
+  });
+}
+
 export async function toggleOccurrence(id: string, d: PacerDB = db) {
   const o = await d.occurrences.get(id);
   if (!o) return;
   const done = o.status !== 'done';
   await d.occurrences.update(id, {
-    status: done ? 'done' : 'planned',
+    status: done ? 'done' : 'planned', // a partial goal tapped again becomes done
     completedAt: done ? nowIso() : undefined,
     updatedAt: nowIso(),
   });
@@ -225,7 +241,7 @@ export async function occurrenceToBacklog(id: string, d: PacerDB = db) {
   } else {
     const g = await d.goals.get(o.goalId);
     await skipOccurrence(id, d);
-    await createGoal({ kind: 'backlog', title: o.title, categoryId: o.categoryId, priority: o.priority, description: g?.description }, d);
+    await createGoal({ kind: 'backlog', title: o.title, categoryId: o.categoryId, priority: o.priority, description: g?.description, plannedMinutes: o.plannedMinutes }, d);
   }
 }
 
@@ -277,4 +293,72 @@ export async function toggleBookmark(id: string, d: PacerDB = db) {
 export function daysSince(iso?: string) {
   if (!iso) return Infinity;
   return diffDays(iso.slice(0, 10), todayKey());
+}
+
+// ---------- focus timer ----------
+// The timer is stored as timestamps, not a ticking counter, so it stays correct
+// when the app is closed or the phone is locked. No background process needed.
+const TIMER_KEY = 'timer';
+
+export async function getTimer(d: PacerDB = db): Promise<ActiveTimer | null> {
+  return ((await d.settings.get(TIMER_KEY))?.value as ActiveTimer | undefined) ?? null;
+}
+
+export function timerElapsedMs(t: ActiveTimer, now = Date.now()) {
+  return t.accumulatedMs + (t.runningSince ? Math.max(0, now - Date.parse(t.runningSince)) : 0);
+}
+
+/** Start a focus session on an occurrence. Any other running session is ended (and its time logged) first. */
+export async function startTimer(occurrenceId: string, d: PacerDB = db) {
+  const cur = await getTimer(d);
+  if (cur && cur.occurrenceId === occurrenceId) {
+    if (!cur.runningSince) await resumeTimer(d);
+    return;
+  }
+  if (cur) await endTimer(d);
+  const o = await d.occurrences.get(occurrenceId);
+  if (!o) return;
+  const t = nowIso();
+  const timer: ActiveTimer = { occurrenceId, goalId: o.goalId, title: o.title, plannedMinutes: o.plannedMinutes, startedAt: t, runningSince: t, accumulatedMs: 0 };
+  await d.settings.put({ key: TIMER_KEY, value: timer });
+}
+
+export async function pauseTimer(d: PacerDB = db) {
+  const t = await getTimer(d);
+  if (!t || !t.runningSince) return;
+  await d.settings.put({ key: TIMER_KEY, value: { ...t, accumulatedMs: timerElapsedMs(t), runningSince: undefined } });
+}
+
+export async function resumeTimer(d: PacerDB = db) {
+  const t = await getTimer(d);
+  if (!t || t.runningSince) return;
+  await d.settings.put({ key: TIMER_KEY, value: { ...t, runningSince: nowIso() } });
+}
+
+/** Discard the running session without logging time. */
+export async function cancelTimer(d: PacerDB = db) {
+  await d.settings.delete(TIMER_KEY);
+}
+
+/**
+ * End the session: save it, add its minutes to the occurrence, clear the timer.
+ * Returns the occurrence id and the minutes added so the UI can ask how it went.
+ */
+export async function endTimer(d: PacerDB = db): Promise<{ occurrenceId: string; addedMinutes: number; totalMinutes: number } | null> {
+  const t = await getTimer(d);
+  if (!t) return null;
+  const ms = timerElapsedMs(t);
+  const seconds = Math.round(ms / 1000);
+  const addedMinutes = Math.round(ms / 60000);
+  let totalMinutes = 0;
+  await d.transaction('rw', d.settings, d.occurrences, d.sessions, async () => {
+    const o = await d.occurrences.get(t.occurrenceId);
+    if (o && seconds >= 30) {
+      await d.sessions.add({ id: uid(), occurrenceId: o.id, goalId: o.goalId, date: o.date, title: o.title, startedAt: t.startedAt, endedAt: nowIso(), seconds });
+      totalMinutes = (o.minutesSpent ?? 0) + addedMinutes;
+      await d.occurrences.update(o.id, { minutesSpent: totalMinutes || undefined, updatedAt: nowIso() });
+    } else if (o) totalMinutes = o.minutesSpent ?? 0;
+    await d.settings.delete(TIMER_KEY);
+  });
+  return { occurrenceId: t.occurrenceId, addedMinutes: seconds >= 30 ? addedMinutes : 0, totalMinutes };
 }

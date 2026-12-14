@@ -9,11 +9,11 @@ export async function seedDemo() {
   const cat = (n: string) => cats.find((c) => c.name === n)?.id;
   const today = todayKey();
   const start = addDays(today, -40);
-  await createGoal({ kind: 'recurring', title: 'Read 20 pages', categoryId: cat('Learning'), recurrence: { kind: 'daily', startDate: start } });
-  await createGoal({ kind: 'recurring', title: 'Strength training', categoryId: cat('Health & Fitness'), priority: 'high', recurrence: { kind: 'weekdays', weekdays: [1, 3, 5], startDate: start } });
+  await createGoal({ kind: 'recurring', title: 'Read 20 pages', plannedMinutes: 30, categoryId: cat('Learning'), recurrence: { kind: 'daily', startDate: start } });
+  await createGoal({ kind: 'recurring', title: 'Strength training', plannedMinutes: 60, categoryId: cat('Health & Fitness'), priority: 'high', recurrence: { kind: 'weekdays', weekdays: [1, 3, 5], startDate: start } });
   await createGoal({ kind: 'recurring', title: 'Study investing', categoryId: cat('Finance'), recurrence: { kind: 'weekly', weekdays: [0], startDate: start } });
   await createGoal({ kind: 'recurring', title: 'Spanish practice', categoryId: cat('Personal Growth'), recurrence: { kind: 'weekdays', weekdays: [1, 2, 3, 4, 5], startDate: start } });
-  await createGoal({ kind: 'one-time', title: 'Finish the marketing dashboard draft', categoryId: cat('Career'), priority: 'high', date: today });
+  await createGoal({ kind: 'one-time', title: 'Finish the marketing dashboard draft', plannedMinutes: 90, categoryId: cat('Career'), priority: 'high', date: today });
   await createGoal({ kind: 'one-time', title: 'Call mom', categoryId: cat('Relationships'), date: today });
   await createGoal({ kind: 'backlog', title: 'Research index funds', categoryId: cat('Finance'), priority: 'medium' });
   await createGoal({ kind: 'backlog', title: 'Plan a weekend trip', categoryId: cat('Lifestyle') });
@@ -30,7 +30,9 @@ export async function seedDemo() {
   }
   const todays = await db.occurrences.where('date').equals(today).toArray();
   const read = todays.find((o) => o.title.startsWith('Read'));
-  if (read) await db.occurrences.update(read.id, { status: 'done', completedAt: new Date().toISOString() });
+  if (read) await db.occurrences.update(read.id, { status: 'done', completedAt: new Date().toISOString(), minutesSpent: 35 });
+  const span = todays.find((o) => o.title.startsWith('Spanish'));
+  if (span) await db.occurrences.update(span.id, { status: 'partial', minutesSpent: 10 });
   const g = (await db.goals.toArray()).find((x) => x.title.startsWith('Finish'));
   await saveReflection({ type: 'learning', date: addDays(today, -2), title: 'Search intent', categoryId: cat('Career'), tags: ['seo', 'marketing'], body: '',
     answers: { learned: 'Keywords group by intent: informational, commercial, transactional.', takeaways: 'Write one page per intent cluster, not per keyword.', open: 'How to measure AEO visibility over time.' } });

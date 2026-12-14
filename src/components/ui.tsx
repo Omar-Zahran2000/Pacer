@@ -33,11 +33,16 @@ export function Sheet({ open, onClose, title, children, full, footer }: {
     if (dy > 90) onClose();
   };
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center" role="dialog" aria-modal="true">
+    <div className="absolute inset-0 z-50 flex items-end justify-center" role="dialog" aria-modal="true">
       <div className="absolute inset-0 bg-ink/50 anim-fade" onClick={onClose} />
       <div
         ref={panel}
-        className={`relative w-full max-w-lg anim-sheet rounded-t-[28px] bg-bg border-t hairline shadow-2xl flex flex-col transition-transform ${full ? 'h-[94dvh]' : 'max-h-[90dvh]'}`}
+        className="relative w-full max-w-lg anim-sheet rounded-t-[28px] bg-bg border-t hairline shadow-2xl flex flex-col transition-transform"
+        style={{
+          // never taller than the space below the status bar, and lifted above the keyboard
+          [full ? 'height' : 'maxHeight']: 'calc(100% - max(var(--sat), 16px) - 10px - var(--kb, 0px))',
+          marginBottom: 'var(--kb, 0px)',
+        }}
       >
         <div onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} className="shrink-0 pt-2.5 px-5">
           <div className="mx-auto h-1.5 w-10 rounded-full bg-muted/30" />
@@ -49,8 +54,8 @@ export function Sheet({ open, onClose, title, children, full, footer }: {
           )}
         </div>
         <div className="flex-1 overflow-y-auto px-5 pb-4 no-scrollbar">{children}</div>
-        {footer && <div className="shrink-0 px-5 pt-3 pb-[max(env(safe-area-inset-bottom),16px)] border-t hairline">{footer}</div>}
-        {!footer && <div className="shrink-0 h-[max(env(safe-area-inset-bottom),12px)]" />}
+        {footer && <div className="shrink-0 px-5 pt-3 border-t hairline" style={{ paddingBottom: 'max(var(--sab), 16px)' }}>{footer}</div>}
+        {!footer && <div className="shrink-0" style={{ height: 'max(var(--sab), 12px)' }} />}
       </div>
     </div>
   );

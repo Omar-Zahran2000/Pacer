@@ -6,9 +6,11 @@ import { createGoal, deleteGoal, updateGoal, backlogToRecurring } from '../db/ac
 import type { Goal, GoalKind, Priority, Recurrence, RecurrenceKind } from '../db/types';
 import { addDays, todayKey, weekday, relativeDay } from '../lib/dates';
 import { describeRecurrence } from '../lib/recurrence';
+import { fmtMinutes } from '../lib/stats';
 import { useApp, type GoalFormOpts } from './AppContext';
 
 const WD = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+const PRESETS = [15, 30, 45, 50, 60, 90, 120];
 
 export function GoalForm({ open, opts, onClose }: { open: boolean; opts: GoalFormOpts; onClose: () => void }) {
   const cats = useCategories();
@@ -30,6 +32,8 @@ export function GoalForm({ open, opts, onClose }: { open: boolean; opts: GoalFor
   const [startDate, setStartDate] = useState(today);
   const [endDate, setEndDate] = useState('');
   const [more, setMore] = useState(false);
+  const [minutes, setMinutes] = useState<number | undefined>();
+  const [customTime, setCustomTime] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -48,6 +52,8 @@ export function GoalForm({ open, opts, onClose }: { open: boolean; opts: GoalFor
     setStartDate(r?.startDate ?? today);
     setEndDate(r?.endDate ?? '');
     setMore(!!(g?.description || (g && g.priority !== 'none')));
+    setMinutes(g?.plannedMinutes);
+    setCustomTime(!!g?.plannedMinutes && !PRESETS.includes(g.plannedMinutes));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, opts]);
 
@@ -62,7 +68,7 @@ export function GoalForm({ open, opts, onClose }: { open: boolean; opts: GoalFor
 
   async function save() {
     if (!valid) return;
-    const base = { title, description, categoryId, priority };
+    const base = { title, description, categoryId, priority, plannedMinutes: minutes ?? null };
     if (editing) {
       if (editing.kind === 'backlog' && kind === 'recurring') {
         await updateGoal(editing.id, base);
@@ -164,6 +170,26 @@ export function GoalForm({ open, opts, onClose }: { open: boolean; opts: GoalFor
           <div className="text-[13px] text-muted mt-3 px-1">{describeRecurrence(recurrence())}{editing && ' · changes apply from today; past days stay as they were.'}</div>
         </>
       )}
+
+      <Field label="Time (optional)" hint={minutes ? `About ${fmtMinutes(minutes)}. You can log partial time and run a focus timer.` : undefined}>
+        <div className="flex gap-2 overflow-x-auto no-scrollbar -mx-5 px-5 pb-1">
+          <button className={`chip ${!minutes && !customTime ? 'chip-on' : ''}`} onClick={() => { setMinutes(undefined); setCustomTime(false); }}>None</button>
+          {PRESETS.map((m) => (
+            <button key={m} className={`chip ${minutes === m && !customTime ? 'chip-on' : ''}`} onClick={() => { setMinutes(m); setCustomTime(false); }}>{fmtMinutes(m)}</button>
+          ))}
+          <button className={`chip ${customTime ? 'chip-on' : ''}`} onClick={() => setCustomTime(true)}>Custom</button>
+        </div>
+        {customTime && (
+          <div className="flex items-center gap-2 mt-3">
+            <input aria-label="Hours" type="number" inputMode="numeric" min={0} max={23} className="field w-20 text-center"
+              value={Math.floor((minutes ?? 0) / 60)} onChange={(e) => setMinutes(Math.max(0, Number(e.target.value) || 0) * 60 + ((minutes ?? 0) % 60) || undefined)} />
+            <span className="text-muted text-[14px]">h</span>
+            <input aria-label="Minutes" type="number" inputMode="numeric" min={0} max={59} className="field w-20 text-center"
+              value={(minutes ?? 0) % 60} onChange={(e) => setMinutes(Math.floor((minutes ?? 0) / 60) * 60 + Math.min(59, Math.max(0, Number(e.target.value) || 0)) || undefined)} />
+            <span className="text-muted text-[14px]">m</span>
+          </div>
+        )}
+      </Field>
 
       <Field label="Category">
         <CategoryChips categories={cats} value={categoryId} onChange={setCategoryId} />

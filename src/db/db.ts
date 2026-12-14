@@ -1,9 +1,9 @@
 import Dexie, { type Table } from 'dexie';
-import type { Category, Goal, Occurrence, Reflection, Setting } from './types';
+import type { Category, Goal, Occurrence, Reflection, Session, Setting } from './types';
 
 export const DB_NAME = 'pacer';
 /** Bump when the schema changes, and add a matching .version() block below. */
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 export class PacerDB extends Dexie {
   categories!: Table<Category, string>;
@@ -11,6 +11,7 @@ export class PacerDB extends Dexie {
   occurrences!: Table<Occurrence, string>;
   reflections!: Table<Reflection, string>;
   settings!: Table<Setting, string>;
+  sessions!: Table<Session, string>;
 
   constructor(name = DB_NAME) {
     super(name);
@@ -22,6 +23,11 @@ export class PacerDB extends Dexie {
       occurrences: 'id, goalId, date, scheduledDate, status, [goalId+scheduledDate], [date+status]',
       reflections: 'id, type, date, categoryId, goalId, bookmarked, *tags, createdAt',
       settings: 'key',
+    });
+    // Version 2: focus sessions. Existing data is untouched; new optional fields
+    // (plannedMinutes, minutesSpent, status 'partial') need no index.
+    this.version(2).stores({
+      sessions: 'id, occurrenceId, goalId, date, startedAt',
     });
   }
 }

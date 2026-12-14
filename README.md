@@ -108,7 +108,10 @@ tests/logic.test.ts
 | `goals` | one-time, recurring (with a `recurrence` rule) or backlog items |
 | `occurrences` | one record per goal per scheduled day: status `planned` / `done` / `skipped`, plus a **snapshot** of title, category and priority |
 | `reflections` | type, free text, prompt answers, tags, category, optional goal link, bookmark, date |
-| `settings` | one `app` record with preferences |
+| `settings` | one `app` record with preferences, plus a `timer` record while a focus session runs |
+| `sessions` | (v2) one record per finished focus session: goal, day, start, end, focused seconds |
+
+Goals and their daily records also carry `plannedMinutes`, and daily records carry `minutesSpent` and the status `partial`.
 
 Key rules:
 
@@ -123,6 +126,15 @@ Key rules:
 - **Period pace** (Insights): completion rate vs your target (default 80%). Ahead ≥ target+10, On ≥ target−5, Slightly behind ≥ target−20, otherwise Behind.
 - **Today's pace:** share of goals done vs share of your day elapsed (default 07:00–22:00). Ahead if 15+ points ahead, On within −10, Slightly behind within −30.
 - **Streak:** consecutive days at or above target. Days with nothing planned don't break it.
+- **Partially done** counts as minutes spent ÷ minutes planned (max 1). With no planned time it counts as half.
+
+### Focus timer
+
+The running timer is stored as timestamps (`startedAt`, `runningSince`, `accumulatedMs`), not as a ticking counter. Closing the app or locking the phone doesn't stop or lose it: elapsed time is recalculated on open. Ending a session saves it to `sessions` and adds its minutes to that day's goal. Starting a timer on another goal ends the current one first.
+
+### iPhone layout
+
+iOS 26 can report a shorter viewport than the screen in installed web apps, which pushes `position: fixed` bars up and leaves a gap. Pacer sizes itself to the real screen (`--app-h`, set in `main.tsx`) and keeps the tab bar in normal layout flow instead of fixing it to the viewport.
 
 ### Schema migrations
 
